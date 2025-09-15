@@ -1,0 +1,120 @@
+<!-- Canvas: SVG edges behind nodes; mouse handlers for dragging -->
+<div
+  class="canvas"
+  (window:mousemove)="onDrag($event)"
+  (window:mouseup)="endDrag()"
+>
+
+  <!-- SVG edge layer (behind nodes) -->
+  <svg
+    class="edges"
+    [attr.width]="viewportW"
+    [attr.height]="viewportH"
+    aria-hidden="true"
+  >
+    <defs>
+      <filter id="edgeShadow" x="-20%" y="-20%" width="140%" height="140%">
+        <feDropShadow dx="0" dy="1" stdDeviation="2" flood-opacity="0.15"/>
+      </filter>
+    </defs>
+
+    <path
+      *ngFor="let e of edges"
+      [attr.d]="pathFor(e)"
+      class="edge"
+      filter="url(#edgeShadow)"
+    />
+  </svg>
+
+  <!-- Render nodes on top of edges -->
+  <div
+    class="node"
+    *ngFor="let n of nodes"
+    [style.left.px]="n.x"
+    [style.top.px]="n.y"
+    [class.focused]="activeId === n.id"
+    (mousedown)="setActive(n.id)"
+  >
+    <!-- Header (drag handle) -->
+    <div class="node-header" (mousedown)="startDrag(n, $event)">
+      <div class="drag-dots" aria-hidden="true">⋮⋮</div>
+
+      <div class="breadcrumb" *ngIf="n.context; else noContext" [title]="n.context || ''">
+        {{ n.context }}
+      </div>
+      <ng-template #noContext>
+        <div class="breadcrumb muted">No context (select text and press +)</div>
+      </ng-template>
+
+      <div class="spacer"></div>
+
+      <ion-chip outline="true" class="chip">GPT-5</ion-chip>
+      <ion-button
+        size="small"
+        fill="clear"
+        class="icon-btn"
+        aria-label="Close"
+        (click)="removeNode(n.id)"
+      >×</ion-button>
+    </div>
+
+    <!-- Body -->
+    <div class="node-body" (focusin)="setActive(n.id)">
+      <!-- Read-only context block -->
+      <div class="context" *ngIf="n.context">
+        <div class="context-label">Context</div>
+        <div class="context-text">{{ n.context }}</div>
+      </div>
+
+      <!-- Prompt input -->
+      <ion-textarea
+        placeholder="Type your prompt…"
+        autoGrow="true"
+        [(ngModel)]="n.input"
+        (ionFocus)="setActive(n.id)"
+        (keydown.enter)="onEnter($event, n)"
+      ></ion-textarea>
+
+      <div class="actions">
+        <ion-button (click)="sendFrom(n)" [disabled]="!n.input.trim() || n.sending">
+          {{ n.sending ? 'Sending…' : 'Send' }}
+        </ion-button>
+      </div>
+
+      <!-- Assistant reply with + button to its RIGHT -->
+      <div class="reply" *ngIf="n.reply">
+        <div class="reply-label">Assistant</div>
+
+        <div class="reply-row">
+          <div
+            class="reply-text"
+            tabindex="0"
+            (mouseup)="captureSelection($event)"
+            (keyup)="captureSelection($event)"
+            (mousedown)="setActive(n.id)"
+          >
+            {{ n.reply }}
+          </div>
+
+          <!-- Uses currently selected text as context; spawns child under this node -->
+          <button
+            class="reply-plus"
+            title="New node from selected text"
+            [disabled]="!selectedText"
+            (click)="addNodeFromSelection(n)"
+          >+</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Empty-state FAB: only visible when there are no nodes -->
+  <button
+    *ngIf="nodes.length === 0"
+    class="global-fab"
+    (click)="addBlankNode()"
+    title="New node"
+  >
+    +
+  </button>
+</div>
